@@ -1,0 +1,84 @@
+// Gramática FWL. Los nombres de reglas internos difieren de los alias del plan
+// para evitar colisiones de Transformer; el lenguaje aceptado es el mismo.
+
+start: (define | chain)*
+
+define: "define" NAME "=" set ";"
+
+chain: "chain" CHAIN_NAME "policy" chain_policy "{" rule* "}"
+CHAIN_NAME: "input" | "output" | "forward"
+
+chain_policy: chain_allow | chain_deny
+chain_allow: "allow"
+chain_deny: "deny"
+
+rule: verdict condition? modifier* ";"
+
+verdict: verdict_allow | verdict_deny | verdict_reject
+verdict_allow: "allow"
+verdict_deny: "deny"
+verdict_reject: "reject"
+
+?condition: or_expr
+?or_expr: and_expr
+        | or_expr "or" and_expr   -> or_expr_node
+?and_expr: not_expr
+         | and_expr "and" not_expr -> and_expr_node
+?not_expr: atom
+         | "not" not_expr         -> not_expr_node
+?atom: "(" or_expr ")"
+     | tcp_atom
+     | udp_atom
+     | icmp_atom
+     | src_atom
+     | dst_atom
+     | sport_atom
+     | dport_atom
+
+tcp_atom: "tcp"
+udp_atom: "udp"
+icmp_atom: "icmp"
+src_atom: "from" set
+dst_atom: "to" set
+sport_atom: "sport" set
+dport_atom: "dport" set
+
+?modifier: state_mod
+         | rate_mod
+         | log_mod
+         | count_mod
+
+state_mod: "state" STATE ("," STATE)*
+rate_mod: "rate" INT "/" UNIT
+log_mod: "log" [STRING]
+count_mod: "count"
+
+STATE: "new" | "established" | "related" | "invalid"
+UNIT: "second" | "minute" | "hour" | "day"
+
+set: "{" element ("," element)* "}"
+   | element
+
+?element: ip_element
+        | cidr_element
+        | ip_range_element
+        | number_element
+        | num_range_element
+        | ref_element
+
+ip_element: IPV4
+cidr_element: IPV4 "/" INT
+ip_range_element: IPV4 "-" IPV4
+number_element: INT
+num_range_element: INT "-" INT
+ref_element: VAR
+
+IPV4.2: /\d{1,3}(\.\d{1,3}){3}/
+INT: /\d+/
+NAME: /[A-Za-z_][A-Za-z0-9_]*/
+VAR: /\$[A-Za-z_][A-Za-z0-9_]*/
+COMMENT: /#[^\n]*/
+%import common.ESCAPED_STRING -> STRING
+%import common.WS
+%ignore WS
+%ignore COMMENT
