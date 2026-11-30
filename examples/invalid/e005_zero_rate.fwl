@@ -1,0 +1,3 @@
+chain input policy deny {
+  allow rate 0/second;
+}

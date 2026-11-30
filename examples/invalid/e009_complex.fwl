@@ -1,0 +1,7 @@
+chain input policy deny {
+  allow (tcp or udp or icmp)
+    and (from 10.0.0.1 or from 10.0.0.2 or from 10.0.0.3 or from 10.0.0.4)
+    and (to 10.1.0.1 or to 10.1.0.2 or to 10.1.0.3 or to 10.1.0.4)
+    and (sport 1000 or sport 1001 or sport 1002 or sport 1003)
+    and (dport 2000 or dport 2001 or dport 2002 or dport 2003);
+}

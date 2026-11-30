@@ -1,0 +1,3 @@
+chain input policy deny {
+  allow from $MISSING;
+}

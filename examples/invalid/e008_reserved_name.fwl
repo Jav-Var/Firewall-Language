@@ -1,0 +1,5 @@
+define tcp = { 80 };
+
+chain input policy deny {
+  allow dport $tcp;
+}

@@ -1,0 +1,7 @@
+chain input policy deny {
+  allow;
+}
+
+chain input policy allow {
+  deny;
+}
