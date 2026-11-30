@@ -1,0 +1,7 @@
+chain input policy deny {
+  allow tcp and dport 1-1023;
+  deny tcp and dport 22;          # W001: sombreada por la regla 1
+  deny from 10.1.0.0/16;
+  allow from 10.0.0.0/8;          # W002 con la regla 3 (excepción intencional)
+  allow tcp and udp;              # W003: insatisfacible
+}

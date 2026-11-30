@@ -1,0 +1,34 @@
+# Servidor web con SSH y base de datos restringidos.
+
+define LAN       = 192.168.1.0/24;                           # CIDR
+define ADMINS    = { 192.168.1.10, 192.168.1.11,             # IPs sueltas
+                     10.8.0.0-10.8.0.255 };                  # rango de direcciones
+define BLOCKED   = { 203.0.113.0/24, 198.51.100.7 };         # CIDR + IP
+define WEB       = { 80, 443 };                              # puertos
+define RESOLVERS = { 8.8.8.8, 1.1.1.1 };
+define NETBIOS   = 135-139;                                  # rango de puertos
+
+chain input policy deny {
+  allow state established, related;                          # respuestas a conexiones propias
+  allow from 127.0.0.0/8;                                     # loopback
+  deny from $BLOCKED log "blocked: " count;                   # lista negra, con log y contador
+  allow tcp and dport 22 and from $ADMINS
+        state new rate 10/minute log "ssh: ";                 # SSH limitado y solo desde administradores
+  allow tcp and dport $WEB count;                             # web pública
+  allow (tcp or udp) and dport 53 and from $LAN;              # DNS para la red local (or y paréntesis)
+  allow udp and sport 53 and from $RESOLVERS;                 # respuestas DNS (sport)
+  allow icmp and not from $BLOCKED rate 5/second;             # ping limitado (not)
+  deny tcp and dport 3306
+       and not (from $LAN or from $ADMINS);                   # MySQL solo desde la red interna
+  reject tcp and dport { 23, $NETBIOS };                      # referencias dentro de conjuntos
+}
+
+chain output policy allow {
+  deny tcp and dport 25 log "smtp-out: ";                     # bloquea correo saliente directo
+}
+
+chain forward policy deny {
+  allow state established, related;
+  allow from $LAN and to 10.0.0.0/8                           # destino (to)
+        and tcp and dport $WEB state new;
+}
