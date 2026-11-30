@@ -1,0 +1,26 @@
+add table ip fwl
+delete table ip fwl
+table ip fwl {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    ct state { established, related } accept
+    ip saddr 127.0.0.0/8 accept
+    ip saddr { 198.51.100.7, 203.0.113.0/24 } log prefix "blocked: " counter drop
+    tcp dport 22 ip saddr { 10.8.0.0/24, 192.168.1.10/31 } ct state new limit rate 10/minute log prefix "ssh: " accept
+    tcp dport { 80, 443 } counter accept
+    meta l4proto { tcp, udp } th dport 53 ip saddr 192.168.1.0/24 accept
+    udp sport 53 ip saddr { 1.1.1.1, 8.8.8.8 } accept
+    ip protocol icmp ip saddr != { 198.51.100.7, 203.0.113.0/24 } limit rate 5/second accept
+    tcp dport 3306 ip saddr != { 10.8.0.0/24, 192.168.1.0/24 } drop
+    tcp dport { 23, 135-139 } reject
+  }
+  chain output {
+    type filter hook output priority 0; policy accept;
+    tcp dport 25 log prefix "smtp-out: " drop
+  }
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+    ct state { established, related } accept
+    tcp dport { 80, 443 } ip saddr 192.168.1.0/24 ip daddr 10.0.0.0/8 ct state new accept
+  }
+}
