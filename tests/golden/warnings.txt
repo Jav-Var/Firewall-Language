@@ -1,0 +1,16 @@
+<input>:3:3: warning W001: rule is shadowed by earlier rules
+  |   deny tcp and dport 22;          # W001: sombreada por la regla 1
+  |   ^
+  = hint: remove it or move it before the rules that cover it
+<input>:4:3: warning W002: conflicting overlap with rule 1 (allow vs deny); example packet proto=6 src=10.1.0.0 dst=0.0.0.0 sport=0 dport=1
+  |   deny from 10.1.0.0/16;
+  |   ^
+  = hint: the earlier rule wins; reorder or narrow one of the rules
+<input>:5:3: warning W002: conflicting overlap with rule 3 (deny vs allow); example packet proto=0 src=10.1.0.0 dst=0.0.0.0 sport=0 dport=0
+  |   allow from 10.0.0.0/8;          # W002 con la regla 3 (excepción intencional)
+  |   ^
+  = hint: the earlier rule wins; reorder or narrow one of the rules
+<input>:6:3: warning W003: rule is unsatisfiable; no packet can match it
+  |   allow tcp and udp;              # W003: insatisfacible
+  |   ^
+  = hint: remove the impossible condition
