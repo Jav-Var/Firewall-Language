@@ -33,3 +33,7 @@ dmypy.json
 .vscode/
 *.swp
 .DS_Store
+
+# Para hacer pruebas y para guardar cosas que no van en el repositorio
+.ignore/
+.playground/
