@@ -70,3 +70,16 @@ def test_syntax_error_reports_e000_with_position() -> None:
     assert diagnostic.span.line == 1
     assert diagnostic.span.column == 39
     assert "unexpected token" in diagnostic.message
+
+
+def test_unclosed_brace_reports_e000_at_end_of_input() -> None:
+    source = "chain input policy allow { allow;"
+    program, diagnostics = parse_source(source)
+    assert program is None
+    assert len(diagnostics) == 1
+    diagnostic = diagnostics[0]
+    assert diagnostic.code == "E000"
+    assert diagnostic.severity is Severity.ERROR
+    assert diagnostic.span.line == 1
+    assert diagnostic.span.column == len(source)
+    assert "unexpected token" in diagnostic.message

@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import ipaddress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from fwl.backends.base import Capabilities
 from fwl.diagnostics import Diagnostic, Severity, Span
 from fwl.intervals import IntervalSet
 from fwl.ir import FIELD_BITS, Chain, Cube, Field, Policy, Rule, Verdict
@@ -196,9 +195,6 @@ class NftBackend:
     table: str = "fwl"
     family: str = "ip"
     name: str = "nft"
-    capabilities: Capabilities = field(
-        default_factory=lambda: Capabilities(True, True, True, True, True, True)
-    )
 
     def emit(self, policy: Policy) -> str:
         """Genera el archivo completo de nftables."""

@@ -7,8 +7,7 @@ from dataclasses import dataclass
 
 from fwl.analysis.checks import analyze_policy
 from fwl.ast_nodes import ValidatedProgram
-from fwl.backends.base import check_capabilities
-from fwl.backends.nft import NftBackend, emit, rate_warnings
+from fwl.backends.nft import emit, rate_warnings
 from fwl.diagnostics import Diagnostic, Severity, Span, has_errors, sort_diagnostics
 from fwl.ir import Policy
 from fwl.lowering import lower_program
@@ -78,6 +77,20 @@ def check_source(text: str) -> tuple[Diagnostic, ...]:
     return sort_diagnostics(diagnostics + normalization_diagnostics)
 
 
+def analyze_source(text: str) -> tuple[Diagnostic, ...]:
+    """Ejecuta el front-end y el análisis estático sin generar código."""
+    validated, diagnostics = _front_end(text)
+    if validated is None or has_errors(diagnostics):
+        return sort_diagnostics(diagnostics)
+
+    policy, normalization_diagnostics = normalize_policy(lower_program(validated))
+    diagnostics += normalization_diagnostics
+    if has_errors(diagnostics):
+        return sort_diagnostics(diagnostics)
+    diagnostics += analyze_policy(policy)
+    return sort_diagnostics(diagnostics)
+
+
 def compile_source(
     text: str, options: CompileOptions = CompileOptions()
 ) -> CompileResult:
@@ -93,7 +106,6 @@ def compile_source(
     if has_errors(diagnostics):
         return CompileResult(None, sort_diagnostics(diagnostics), policy)
 
-    diagnostics += check_capabilities(policy, NftBackend().capabilities)
     diagnostics += rate_warnings(policy)
     if options.analyze:
         diagnostics += analyze_policy(policy)

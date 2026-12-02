@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from fwl.pipeline import compile_source
+from fwl.pipeline import CompileOptions, compile_source
 
 pytestmark = pytest.mark.skipif(
     shutil.which("nft") is None or shutil.which("unshare") is None,
@@ -12,12 +12,20 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("name", ["server.fwl", "warnings.fwl"])
+@pytest.mark.parametrize(
+    ("name", "options"),
+    [
+        ("server.fwl", CompileOptions()),
+        ("warnings.fwl", CompileOptions()),
+        ("server.fwl", CompileOptions(family="inet")),
+        ("warnings.fwl", CompileOptions(family="inet", table="fwl_inet")),
+    ],
+)
 def test_generated_rules_pass_nft_check(
-    tmp_path: Path, examples_dir: Path, name: str
+    tmp_path: Path, examples_dir: Path, name: str, options: CompileOptions
 ) -> None:
     source = (examples_dir / name).read_text(encoding="utf-8")
-    result = compile_source(source)
+    result = compile_source(source, options)
     assert result.output is not None
     rules_path = tmp_path / "rules.nft"
     rules_path.write_text(result.output, encoding="utf-8")

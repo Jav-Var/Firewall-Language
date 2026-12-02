@@ -1,7 +1,6 @@
 from pathlib import Path
 from typing import Any
 
-from fwl.backends.base import Capabilities, check_capabilities
 from fwl.diagnostics import Severity
 from fwl.pipeline import CompileOptions, compile_source
 
@@ -66,13 +65,3 @@ def test_rate_warning_is_emitted_for_several_cubes() -> None:
     codes = [item.code for item in result.diagnostics]
     assert "W004" in codes
     assert result.diagnostics[codes.index("W004")].severity is Severity.WARNING
-
-
-def test_capabilities_report_e100() -> None:
-    source = "chain input policy deny { allow state new log count; reject tcp; }"
-    result = compile_source(source)
-    assert result.policy is not None
-    capabilities = Capabilities(False, False, False, False, False, False)
-    diagnostics = check_capabilities(result.policy, capabilities)
-    assert {item.code for item in diagnostics} == {"E100"}
-    assert len(diagnostics) == 5

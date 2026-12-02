@@ -1,1 +1,1 @@
-"""Contrato común y backends de generación de código."""
+"""Backends de generación de código."""
