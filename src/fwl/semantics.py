@@ -9,6 +9,7 @@ from fwl.ast_nodes import (
     CidrLiteral,
     Condition,
     CountModifier,
+    DefineDeclaration,
     IpLiteral,
     IpRangeLiteral,
     LogModifier,
@@ -37,7 +38,7 @@ from fwl.ast_nodes import (
 )
 from fwl.diagnostics import Diagnostic, Severity, Span
 from fwl.intervals import IntervalSet
-from fwl.ir import Extras, Field
+from fwl.ir import Extras, Field, Verdict
 
 RESERVED_WORDS = frozenset(
     {
@@ -275,7 +276,9 @@ def _validate_log_prefix(modifier: LogModifier, diagnostics: list[Diagnostic]) -
 
 
 def _validate_modifiers(
-    modifiers: tuple[Modifier, ...], diagnostics: list[Diagnostic]
+    modifiers: tuple[Modifier, ...],
+    verdict: Verdict,
+    diagnostics: list[Diagnostic],
 ) -> Extras:
     """Convierte los modificadores sintácticos en `Extras` validados."""
     states: set[str] = set()
@@ -290,6 +293,15 @@ def _validate_modifiers(
             if modifier.amount == 0:
                 diagnostics.append(
                     _error("E005", "rate must be greater than zero", modifier.span)
+                )
+            elif verdict is not Verdict.ALLOW:
+                diagnostics.append(
+                    _error(
+                        "E010",
+                        "rate is only valid with allow verdicts",
+                        modifier.span,
+                        hint="use rate with allow or remove the rate modifier",
+                    )
                 )
             rate = (modifier.amount, modifier.unit)
         elif isinstance(modifier, LogModifier):
@@ -314,7 +326,7 @@ def _validate_rule(
     )
     if rule.condition is not None and condition is None:
         return None
-    extras = _validate_modifiers(rule.modifiers, diagnostics)
+    extras = _validate_modifiers(rule.modifiers, rule.verdict, diagnostics)
     return ValidatedRule(rule.verdict, condition, extras, rule.span)
 
 
@@ -333,46 +345,51 @@ def _validate_chain(
 
 
 def validate_program(program: Program) -> tuple[ValidatedProgram, tuple[Diagnostic, ...]]:
-    """Resuelve definiciones y valida todo el programa."""
+    """Resuelve definiciones y valida todo el programa en orden de aparición."""
     diagnostics: list[Diagnostic] = []
     definitions: dict[str, ResolvedSet] = {}
-    for definition in program.definitions:
-        if definition.name in RESERVED_WORDS:
-            diagnostics.append(
-                _error(
-                    "E008",
-                    f"'{definition.name}' is a reserved word and cannot be used as a name",
-                    definition.span,
-                )
-            )
-            continue
-        if definition.name in definitions:
-            diagnostics.append(
-                _error(
-                    "E002",
-                    f"name '{definition.name}' is defined more than once",
-                    definition.span,
-                )
-            )
-            continue
-        resolved = _resolve_set(definition.values, definitions, diagnostics)
-        if resolved is not None:
-            definitions[definition.name] = resolved
-
     chains: list[ValidatedChain] = []
     seen_chains: set[str] = set()
-    for chain in program.chains:
-        if chain.name in seen_chains:
+    declarations: list[DefineDeclaration | ChainDeclaration] = [
+        *program.definitions,
+        *program.chains,
+    ]
+    for declaration in sorted(declarations, key=lambda item: item.span):
+        if isinstance(declaration, DefineDeclaration):
+            if declaration.name in RESERVED_WORDS:
+                diagnostics.append(
+                    _error(
+                        "E008",
+                        f"'{declaration.name}' is a reserved word and cannot be used as a name",
+                        declaration.span,
+                    )
+                )
+                continue
+            if declaration.name in definitions:
+                diagnostics.append(
+                    _error(
+                        "E002",
+                        f"name '{declaration.name}' is defined more than once",
+                        declaration.span,
+                    )
+                )
+                continue
+            resolved = _resolve_set(declaration.values, definitions, diagnostics)
+            if resolved is not None:
+                definitions[declaration.name] = resolved
+            continue
+
+        if declaration.name in seen_chains:
             diagnostics.append(
                 _error(
                     "E006",
-                    f"chain '{chain.name}' is declared more than once",
-                    chain.span,
+                    f"chain '{declaration.name}' is declared more than once",
+                    declaration.span,
                 )
             )
             continue
-        seen_chains.add(chain.name)
-        validated = _validate_chain(chain, definitions, diagnostics)
+        seen_chains.add(declaration.name)
+        validated = _validate_chain(declaration, definitions, diagnostics)
         if validated is not None:
             chains.append(validated)
     return ValidatedProgram(tuple(chains)), tuple(diagnostics)

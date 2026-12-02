@@ -37,11 +37,24 @@ def test_warnings_example_matches_golden(examples_dir: Path, golden_dir: Path) -
     assert render_diagnostics(result.diagnostics, source, "<input>") == expected.rstrip("\n")
 
 
-def test_server_reports_only_the_documented_warning(examples_dir: Path) -> None:
+def test_server_reports_expected_conflicts(examples_dir: Path) -> None:
     source = (examples_dir / "server.fwl").read_text(encoding="utf-8")
     result = compile_source(source)
-    assert [item.code for item in result.diagnostics] == ["W002"]
-    assert "with rule 3 (deny vs allow)" in result.diagnostics[0].message
+    assert [item.code for item in result.diagnostics] == ["W002", "W002", "W002"]
+    messages = [item.message for item in result.diagnostics]
+    assert "with rule 3 (deny vs allow)" in messages[0]
+    assert "with rule 2 (allow vs deny)" in messages[1]
+    assert "with rule 2 (allow vs reject)" in messages[2]
+
+
+def test_w002_example_uses_minimum_intersection_values() -> None:
+    source = "chain input policy deny { allow from 10.0.0.0/8; deny tcp and dport 22; }"
+    result = compile_source(source)
+    diagnostic = next(item for item in result.diagnostics if item.code == "W002")
+    assert (
+        "example packet proto=6 src=10.0.0.0 dst=0.0.0.0 sport=0 dport=22"
+        in diagnostic.message
+    )
 
 
 def test_w002_examples_belong_to_both_rules(examples_dir: Path) -> None:

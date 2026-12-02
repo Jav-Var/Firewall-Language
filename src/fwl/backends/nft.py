@@ -116,9 +116,11 @@ def _emit_states(states: frozenset[str]) -> str | None:
     return "ct state { " + ", ".join(ordered) + " }"
 
 
-def _emit_cube(cube: Cube, rule: Rule) -> str:
+def _emit_cube(cube: Cube, rule: Rule, family: str) -> str:
     """Convierte un cubo y sus extras en una regla nftables."""
     parts: list[str] = []
+    if family == "inet":
+        parts.append("meta nfproto ipv4")
     full_ports = {
         Field.SPORT: IntervalSet.full(FIELD_BITS[Field.SPORT]),
         Field.DPORT: IntervalSet.full(FIELD_BITS[Field.DPORT]),
@@ -172,7 +174,7 @@ def _emit_cube(cube: Cube, rule: Rule) -> str:
     return " ".join(parts)
 
 
-def _emit_chain(chain: Chain) -> list[str]:
+def _emit_chain(chain: Chain, family: str) -> list[str]:
     """Genera las líneas de una cadena nftables."""
     lines = [
         f"  chain {chain.name} {{",
@@ -182,7 +184,7 @@ def _emit_chain(chain: Chain) -> list[str]:
         for cube in rule.cubes:
             if cube.is_empty():
                 continue
-            lines.append(f"    {_emit_cube(cube, rule)}")
+            lines.append(f"    {_emit_cube(cube, rule, family)}")
     lines.append("  }")
     return lines
 
@@ -206,7 +208,7 @@ class NftBackend:
             f"table {self.family} {self.table} {{",
         ]
         for chain in policy.chains:
-            lines.extend(_emit_chain(chain))
+            lines.extend(_emit_chain(chain, self.family))
         lines.append("}")
         return "\n".join(lines) + "\n"
 

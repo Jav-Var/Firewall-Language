@@ -45,6 +45,35 @@ def test_valid_program_has_no_diagnostics() -> None:
     assert len(validated.chains[0].rules) == 10
 
 
+def test_definition_after_use_is_undefined() -> None:
+    source = """
+chain input policy deny { allow from $LAN; }
+define LAN = 10.0.0.0/8;
+"""
+    program, parse_diagnostics = parse_source(source)
+    assert program is not None
+    assert parse_diagnostics == ()
+    _, diagnostics = validate_program(program)
+    assert [item.code for item in diagnostics] == ["E001"]
+
+
+def test_rate_is_only_allowed_for_allow_verdicts() -> None:
+    for verdict in ("deny", "reject"):
+        source = f"chain input policy deny {{ {verdict} rate 5/minute; }}"
+        program, parse_diagnostics = parse_source(source)
+        assert program is not None
+        assert parse_diagnostics == ()
+        _, diagnostics = validate_program(program)
+        assert [item.code for item in diagnostics] == ["E010"]
+
+    source = "chain input policy deny { allow rate 5/minute; }"
+    program, parse_diagnostics = parse_source(source)
+    assert program is not None
+    assert parse_diagnostics == ()
+    _, diagnostics = validate_program(program)
+    assert diagnostics == ()
+
+
 def test_mixed_set_and_host_bits_are_rejected() -> None:
     sources = (
         "define MIX = { 10.0.0.1, 80 };",

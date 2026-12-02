@@ -9,11 +9,10 @@ from z3 import BoolVal
 from z3 import Not as ZNot
 from z3 import Or as ZOr
 
-from fwl.analysis.z3_encoding import Formula, find_model, is_unsat, new_encoding
+from fwl.analysis.z3_encoding import Formula, is_unsat, new_encoding
 from fwl.diagnostics import Diagnostic, Severity, Span
 from fwl.evaluator import Packet
-from fwl.intervals import IntervalSet
-from fwl.ir import FIELD_BITS, Chain, Field, Policy, Rule, Verdict
+from fwl.ir import Chain, Policy, Rule, Verdict
 
 
 def _is_static(rule: Rule) -> bool:
@@ -21,19 +20,21 @@ def _is_static(rule: Rule) -> bool:
     return not rule.extras.states and rule.extras.rate is None
 
 
-def _is_broad_allow(rule: Rule) -> bool:
-    """Detecta excepciones `allow` amplias que no se usan como lado previo de W002."""
-    if rule.verdict is not Verdict.ALLOW:
-        return False
-    full_proto = IntervalSet.full(FIELD_BITS[Field.PROTO])
-    full_sport = IntervalSet.full(FIELD_BITS[Field.SPORT])
-    full_dport = IntervalSet.full(FIELD_BITS[Field.DPORT])
-    return all(
-        cube.proto == full_proto
-        and cube.sport == full_sport
-        and cube.dport == full_dport
-        for cube in rule.cubes
-    )
+def _example_packet(prior: Rule, current: Rule) -> Packet | None:
+    """Construye un paquete de ejemplo determinista en la intersección."""
+    for prior_cube in prior.cubes:
+        for current_cube in current.cubes:
+            overlap = prior_cube.intersect(current_cube)
+            if overlap.is_empty():
+                continue
+            return Packet(
+                proto=overlap.proto.ranges[0][0],
+                src=overlap.src.ranges[0][0],
+                dst=overlap.dst.ranges[0][0],
+                sport=overlap.sport.ranges[0][0],
+                dport=overlap.dport.ranges[0][0],
+            )
+    return None
 
 
 def _conflicting(left: Verdict, right: Verdict) -> bool:
@@ -87,14 +88,13 @@ def analyze_chain(chain: Chain) -> tuple[Diagnostic, ...]:
             continue
 
         for prior_index, prior_rule, prior_formula in coverage:
-            if _is_broad_allow(prior_rule):
-                continue
             if not _conflicting(prior_rule.verdict, rule.verdict):
                 continue
-            model = find_model(ZAnd(prior_formula, formula))
-            if model is None:
+            if is_unsat(ZAnd(prior_formula, formula)):
                 continue
-            packet = encoding.packet_from_model(model)
+            packet = _example_packet(prior_rule, rule)
+            if packet is None:
+                continue
             diagnostics.append(
                 Diagnostic(
                     "W002",

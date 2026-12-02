@@ -22,6 +22,8 @@ fwl compile examples/server.fwl --target nft --table firewall --family inet
 - `analyze`: ejecuta el análisis con Z3 y muestra W001, W002 y W003.
 - `compile`: valida, analiza y genera nftables. `--verify` ejecuta `unshare -rn nft -c -f` sobre el resultado; nunca aplica reglas al sistema.
 - `--strict` convierte las advertencias en errores. Códigos de salida: `0` sin errores, `1` con errores, `2` con advertencias bajo `--strict`.
+- `--family inet` genera una tabla `inet`, pero restringe cada regla a IPv4 con `meta nfproto ipv4`; FWL todavía no soporta reglas IPv6.
+- `rate` solo es válido en reglas `allow`; usarlo con `deny` o `reject` produce `E010`.
 
 ## Ejemplo breve
 

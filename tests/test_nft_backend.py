@@ -45,6 +45,18 @@ def test_family_and_table_are_configurable() -> None:
     assert "table inet custom {" in output
 
 
+def test_inet_rules_are_restricted_to_ipv4() -> None:
+    source = "chain input policy allow { allow tcp and dport 80; allow; }"
+    output = _output(source, family="inet")
+    assert "meta nfproto ipv4 tcp dport 80 accept" in output
+    assert "meta nfproto ipv4 accept" in output
+
+
+def test_ip_rules_do_not_emit_nfproto() -> None:
+    output = _output("chain input policy allow { allow tcp and dport 80; }")
+    assert "meta nfproto" not in output
+
+
 def test_rate_warning_is_emitted_for_several_cubes() -> None:
     source = (
         "chain input policy deny { "
