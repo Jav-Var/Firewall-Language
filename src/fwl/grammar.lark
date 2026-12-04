@@ -1,5 +1,4 @@
-// Gramática FWL. Los nombres de reglas internos difieren de los alias del plan
-// para evitar colisiones de Transformer; el lenguaje aceptado es el mismo.
+// Gramática FWL.
 
 start: (define | chain)*
 
