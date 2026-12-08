@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2025/dev/Debian) (preloaded format=pdflatex 2026.11.26)  8 DEC 2026 11:07
+This is pdfTeX, Version 3.141592653-2.6-1.40.26 (TeX Live 2025/dev/Debian) (preloaded format=pdflatex 2026.11.26)  8 DEC 2026 11:48
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -540,36 +540,36 @@ pdfTeX warning (ext4): destination with the same identifier (name{page.1}) has
 been already used, duplicate ignored
 <to be read again> 
                    \relax 
-l.76 \newpage
+l.75 \newpage
               [1]
 Package hyperref Info: bookmark level for unknown lstlisting defaults to 0 on i
-nput line 99.
+nput line 98.
 LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10> not available
-(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 100.
+(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 99.
 
 
 [2] (/usr/share/texlive/texmf-dist/tex/latex/listings/lstlang1.sty
 File: lstlang1.sty 2024/09/23 1.10c listings language file
 )
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <10> on input line 139.
+(Font)              <10> on input line 138.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <7> on input line 139.
+(Font)              <7> on input line 138.
 LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <5> on input line 139.
+(Font)              <5> on input line 138.
 
 
 [3{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathsy.enc}]
 
 [4{/usr/share/texmf/fonts/enc/dvips/lm/lm-mathit.enc}]
-Overfull \hbox (4.66669pt too wide) in paragraph at lines 207--208
+Overfull \hbox (4.66669pt too wide) in paragraph at lines 206--207
 []\T1/lmr/m/n/10.95 El mó-du-lo \T1/lmtt/m/n/10.95 src/fwl/lowering.py \T1/lmr/
 m/n/10.95 tra-du-ce el AST va-li-da-do a la IR de-fi-ni-da en \T1/lmtt/m/n/10.9
 5 src/fwl/ir.py\T1/lmr/m/n/10.95 .
  []
 
 
-Overfull \hbox (27.41917pt too wide) in paragraph at lines 232--233
+Overfull \hbox (27.41917pt too wide) in paragraph at lines 231--232
 []\T1/lmr/m/n/10.95 El aná-li-sis es-tá-ti-co vi-ve en \T1/lmtt/m/n/10.95 src/f
 wl/analysis/checks.py \T1/lmr/m/n/10.95 y \T1/lmtt/m/n/10.95 src/fwl/analysis/z
 3_encoding.py\T1/lmr/m/n/10.95 .
@@ -577,7 +577,7 @@ wl/analysis/checks.py \T1/lmr/m/n/10.95 y \T1/lmtt/m/n/10.95 src/fwl/analysis/z
 
 
 Package enumitem Warning: Negative labelwidth. This does not make much
-(enumitem)                sense, on input line 236.
+(enumitem)                sense, on input line 235.
 
 
 
@@ -592,7 +592,7 @@ File: lstlang1.sty 2024/09/23 1.10c listings language file
 [6]
 
 [7]
-Overfull \hbox (5.192pt too wide) in paragraph at lines 324--325
+Overfull \hbox (5.192pt too wide) in paragraph at lines 323--324
 []\T1/lmr/bx/n/10.95 Intervalos y nor-ma-li-za-ción \T1/lmr/m/n/10.95 (\T1/lmtt
 /m/n/10.95 tests/test_intervals.py\T1/lmr/m/n/10.95 , \T1/lmtt/m/n/10.95 tests/
 test_normalize.py\T1/lmr/m/n/10.95 ): ope-
@@ -601,14 +601,14 @@ test_normalize.py\T1/lmr/m/n/10.95 ): ope-
 
 
 [8] [9]
-Overfull \hbox (29.24481pt too wide) in paragraph at lines 415--416
+Overfull \hbox (29.24481pt too wide) in paragraph at lines 414--415
 []\T1/lmr/m/n/10.95 nftables wi-ki (do-cu-men-ta-ción del sis-te-ma ob-je-ti-vo
 ): [][]$\T1/lmtt/m/n/10.95 https : / / wiki . nftables . org / wiki-[]nftables 
 /
  []
 
 
-Overfull \hbox (3.31493pt too wide) in paragraph at lines 417--418
+Overfull \hbox (3.31493pt too wide) in paragraph at lines 416--417
 []\T1/lmr/m/n/10.95 Z3 Python API (do-cu-men-ta-ción): [][]$\T1/lmtt/m/n/10.95 
 https : / / z3prover . github . io / api / html / namespacez3py .
  []
@@ -642,7 +642,7 @@ blic/lm/lmr12.pfb></usr/share/texmf/fonts/type1/public/lm/lmr17.pfb></usr/share
 mri10.pfb></usr/share/texmf/fonts/type1/public/lm/lmsy10.pfb></usr/share/texmf/
 fonts/type1/public/lm/lmtk10.pfb></usr/share/texmf/fonts/type1/public/lm/lmtt10
 .pfb>
-Output written on reporte_tecnico.pdf (11 pages, 290162 bytes).
+Output written on reporte_tecnico.pdf (11 pages, 289980 bytes).
 PDF statistics:
  338 PDF objects out of 1000 (max. 8388607)
  299 compressed objects within 3 object streams
