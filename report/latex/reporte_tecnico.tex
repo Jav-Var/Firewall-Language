@@ -1,0 +1,426 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  urlcolor=blue!50!black,
+  citecolor=blue!50!black,
+  pdftitle={FWL - Reporte técnico},
+  pdfauthor={Javier Miguel Vargas Mendez, Samuel Felipe Palacios Olaya}
+}
+
+\lstdefinelanguage{fwl}{
+  morekeywords={define,chain,policy,allow,deny,reject,from,to,sport,dport,tcp,udp,icmp,state,rate,log,count,and,or,not,input,output,forward,second,minute,hour,new,established,related,invalid},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+\lstdefinelanguage{nft}{
+  morekeywords={add,delete,table,chain,type,filter,hook,priority,policy,ip,inet,meta,nfproto,tcp,udp,icmp,saddr,daddr,dport,sport,ct,state,limit,rate,log,prefix,counter,accept,drop,reject,th,l4proto},
+  sensitive=true,
+  morestring=[b]",
+}
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  frame=single,
+  framerule=0.2pt,
+  breaklines=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  xleftmargin=1.5em,
+  framexleftmargin=1.2em,
+  keywordstyle=\color{blue!60!black}\bfseries,
+  commentstyle=\color{green!35!black},
+  stringstyle=\color{orange!60!black},
+}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\LARGE Universidad Nacional de Colombia\par}
+\vspace{0.5cm}
+{\Large Compiladores 2026-2\par}
+\vspace{2.5cm}
+{\huge\bfseries FWL: compilador de reglas de firewall para nftables\par}
+\vspace{0.8cm}
+{\Large Reporte técnico\par}
+\vfill
+\begin{tabular}{>{\bfseries}l l}
+Integrantes: & Javier Miguel Vargas Mendez \\
+             & Samuel Felipe Palacios Olaya \\
+Repositorio: & \url{https://github.com/Javierm748/fwl} \\
+Fecha: & 2026 \\
+\end{tabular}
+\vspace{1.5cm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Descripción del problema y aplicación de compiladores}
+
+Las políticas de firewall en Linux suelen expresarse con nftables. Aunque nftables es potente, escribir reglas directamente puede volverse verboso y difícil de auditar cuando hay muchas excepciones, rangos de direcciones, conjuntos de puertos, listas negras y decisiones dependientes del orden. En particular, es fácil introducir reglas redundantes, imposibles o con solapamientos conflictivos cuyo efecto real depende de que la primera regla que coincide sea la que gana.
+
+El problema abordado por este proyecto es diseñar un lenguaje pequeño y legible para describir políticas de filtrado IPv4 y construir un compilador que traduzca esas políticas a reglas nftables válidas, detectando errores antes de generar o verificar la configuración.
+
+FWL (\emph{Firewall Language}) es la solución implementada. La aplicación de compiladores consiste en definir un lenguaje propio con gramática formal y procesarlo mediante un pipeline completo:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Análisis léxico y sintáctico}: una gramática Lark define la sintaxis de definiciones, cadenas, reglas, condiciones booleanas y modificadores. El parser construye un árbol y lo transforma en un AST tipado.
+  \item \textbf{Análisis semántico}: se resuelven nombres, se validan tipos y rangos, se verifica el orden de declaración/uso y se comprueban restricciones de modificadores.
+  \item \textbf{Representación intermedia}: el AST validado se baja a una IR neutral basada en predicados y reglas con veredicto.
+  \item \textbf{Normalización}: las condiciones booleanas se convierten a forma normal negativa y luego a DNF de cubos sobre intervalos.
+  \item \textbf{Análisis estático}: un codificador Z3 detecta reglas insatisfacibles, reglas sombreadas y solapamientos conflictivos.
+  \item \textbf{Generación de código}: un backend emite texto nftables para las familias \texttt{ip} e \texttt{inet}.
+\end{itemize}
+
+El alcance implementado es deliberadamente acotado: solo IPv4, cadenas \texttt{input}, \texttt{output} y \texttt{forward}, veredictos \texttt{allow}, \texttt{deny} y \texttt{reject}, y un conjunto de modificadores (\texttt{state}, \texttt{rate}, \texttt{log}, \texttt{count}). La familia \texttt{inet} genera una tabla inet pero restringe cada regla a IPv4 con \texttt{meta nfproto ipv4}; no hay soporte IPv6.
+
+\subsection{Ejemplo del lenguaje}
+
+\begin{lstlisting}[language=fwl,caption={Ejemplo breve de política FWL}]
+define LAN = 192.168.1.0/24;
+define WEB = { 80, 443 };
+
+chain input policy deny {
+  allow state established, related;
+  allow tcp and dport $WEB and from $LAN;
+  deny;
+}
+\end{lstlisting}
+
+La salida del compilador es un archivo nftables con reglas equivalentes. La semántica de evaluación es la usual de firewall de primera coincidencia: las reglas se evalúan en orden y la política de la cadena se usa como decisión por defecto.
+
+\section{Arquitectura y decisiones principales de diseño}
+
+\subsection{Visión general del pipeline}
+
+La implementación está organizada como un pipeline explícito. El punto de entrada de la aplicación es el comando \texttt{fwl}, declarado en \texttt{pyproject.toml} como \texttt{fwl = fwl.cli:app}. La CLI está implementada con Typer en \texttt{src/fwl/cli.py} y expone tres comandos:
+
+\begin{itemize}[leftmargin=*]
+  \item \texttt{fwl check archivo.fwl}: parsea y valida, sin generar reglas.
+  \item \texttt{fwl analyze archivo.fwl}: ejecuta el front-end y el análisis estático Z3.
+  \item \texttt{fwl compile archivo.fwl}: valida, analiza y genera nftables.
+\end{itemize}
+
+La orquestación se concentra en \texttt{src/fwl/pipeline.py}. La función \texttt{\_front\_end()} ejecuta primero el parser y luego la validación semántica:
+
+\begin{lstlisting}[language=Python,caption={Front-end común del compilador (pipeline.py)}]
+def _front_end(text: str) -> tuple[ValidatedProgram | None, tuple[Diagnostic, ...]]:
+    program, parse_diagnostics = parse_source(text)
+    if program is None:
+        return None, parse_diagnostics
+    validated, semantic_diagnostics = validate_program(program)
+    return validated, parse_diagnostics + semantic_diagnostics
+\end{lstlisting}
+
+A partir de ese punto, los comandos comparten el mismo inicio pero difieren en el final:
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.2cm}p{10.8cm}@{}}
+\toprule
+Comando & Fases ejecutadas \\
+\midrule
+\texttt{check} & front-end $\rightarrow$ lowering $\rightarrow$ normalización; reporta diagnósticos (incluye E009). \\
+\texttt{analyze} & front-end $\rightarrow$ lowering $\rightarrow$ normalización $\rightarrow$ análisis Z3; reporta W001--W003. \\
+\texttt{compile} & front-end $\rightarrow$ lowering $\rightarrow$ normalización $\rightarrow$ W004 de rate $\rightarrow$ análisis Z3 (opcional) $\rightarrow$ emisión nftables. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Esta separación permite reutilizar el front-end y evitar que \texttt{check} o \texttt{analyze} dependan del backend. Además, \texttt{analyze} no emite la advertencia W004 del backend, porque esa advertencia solo tiene sentido cuando una regla se materializa como varias reglas nftables.
+
+\subsection{Análisis léxico y sintáctico}
+
+La gramática está en \texttt{src/fwl/grammar.lark}. Se usa Lark con parser LALR, lexer contextual y propagación de posiciones:
+
+\begin{lstlisting}[language=Python,caption={Construcción del parser Lark (parser.py)}]
+Lark(
+    grammar_path.read_text(encoding="utf-8"),
+    parser="lalr",
+    lexer="contextual",
+    propagate_positions=True,
+    maybe_placeholders=True,
+)
+\end{lstlisting}
+
+La gramática define el programa como una secuencia de definiciones y cadenas. También define expresiones booleanas con precedencia \texttt{not} $>$ \texttt{and} $>$ \texttt{or}, átomos de protocolo y coincidencia (\texttt{tcp}, \texttt{udp}, \texttt{icmp}, \texttt{from}, \texttt{to}, \texttt{sport}, \texttt{dport}), conjuntos de literales/referencias y modificadores.
+
+El parser de \texttt{src/fwl/parser.py} encapsula la llamada a Lark. Cuando ocurre un error sintáctico (\texttt{UnexpectedToken} o \texttt{UnexpectedCharacters}), se convierte en un diagnóstico \texttt{E000} con posición:
+
+\begin{lstlisting}[language=Python,caption={Conversión de errores sintácticos a E000}]
+except UnexpectedToken as error:
+    return None, (_syntax_error(expected_message(error.expected), error.line, error.column),)
+\end{lstlisting}
+
+Si el parseo tiene éxito, el árbol concreto de Lark no se usa directamente en el resto del compilador. En su lugar, \texttt{FwlTransformer} (\texttt{src/fwl/transformer.py}) recorre el árbol y construye nodos del AST tipado definidos en \texttt{src/fwl/ast\_nodes.py}. Por ejemplo, una definición produce \texttt{DefineDeclaration}, una cadena produce \texttt{ChainDeclaration} y una regla produce \texttt{SourceRule}. Los terminales relevantes se convierten a tipos de dominio: \texttt{tcp} se representa como protocolo 6, una IPv4 como cuatro octetos y una referencia como \texttt{\$NOMBRE}.
+
+Cada nodo conserva un \texttt{Span} (línea y columna), calculado a partir de la metadata de Lark. Esta decisión permite que todos los diagnósticos posteriores apunten a la ubicación original en el código fuente.
+
+\subsection{AST tipado y modelo de datos}
+
+El AST separa dos niveles. El primer nivel (\texttt{Program}, \texttt{SourceRule}, \texttt{SetLiteral}, etc.) conserva la forma sintáctica y todavía puede contener referencias sin resolver. El segundo nivel (\texttt{ValidatedProgram}, \texttt{ValidatedRule}, \texttt{ResolvedSet}, etc.) representa el programa después de la validación semántica.
+
+Los valores de conjuntos se representan como \texttt{ResolvedSet} con un tipo (\texttt{ADDRESS} o \texttt{PORT}) y un \texttt{IntervalSet}. Esta representación unifica IPs individuales, CIDR, rangos IPv4 y rangos de puertos en una misma estructura de intervalos enteros cerrados. La decisión evita casos especiales en el resto del compilador: la normalización, Z3 y el backend trabajan sobre intervalos, no sobre texto.
+
+\subsection{Análisis semántico}
+
+La validación semántica se implementa en \texttt{src/fwl/semantics.py}. La función principal, \texttt{validate\_program()}, recorre definiciones y cadenas en orden de aparición en el archivo (usando el \texttt{Span}) para reconstruir el orden real del código fuente. Esto es importante porque el AST inicial guarda definiciones y cadenas en tuplas separadas.
+
+Las validaciones implementadas son:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{E001}: nombre no definido. Las referencias \texttt{\$NOMBRE} solo pueden usar definiciones previas.
+  \item \textbf{E002}: nombre duplicado, tanto en \texttt{define} como en cadenas.
+  \item \textbf{E003}: incompatibilidad de tipo, por ejemplo usar direcciones en \texttt{sport/dport} o puertos en \texttt{from/to}.
+  \item \textbf{E004}: valor fuera de rango. Se validan octetos IPv4 (0--255), prefijos CIDR (0--32), puertos (0--65535) y rangos invertidos.
+  \item \textbf{E005}: \texttt{rate} igual a cero.
+  \item \textbf{E006}: cadena duplicada.
+  \item \textbf{E007}: prefijo de \texttt{log} no ASCII imprimible o demasiado largo.
+  \item \textbf{E008}: uso de palabra reservada como nombre.
+  \item \textbf{E010}: uso de \texttt{rate} en reglas \texttt{deny} o \texttt{reject}. La restricción se adoptó porque el significado de limitar rechazos o descartes es ambiguo; \texttt{rate} se permite solo en \texttt{allow}.
+\end{itemize}
+
+La resolución de valores produce \texttt{ResolvedSet}. Un literal IP se convierte en un intervalo de un solo elemento; un CIDR se convierte al rango entero de la red; un rango IPv4 o de puertos se convierte en \texttt{(inicio, fin)}. La unión de elementos de un conjunto se realiza con \texttt{IntervalSet.union()}, que además normaliza intervalos adyacentes o solapados.
+
+\subsection{Bajada a IR}
+
+El módulo \texttt{src/fwl/lowering.py} traduce el AST validado a la IR definida en \texttt{src/fwl/ir.py}. La IR es pequeña y neutral respecto al backend:
+
+\begin{itemize}[leftmargin=*]
+  \item Predicados: \texttt{Match(field, values)}, \texttt{And}, \texttt{Or}, \texttt{Not}, \texttt{TrueP}.
+  \item Campos: \texttt{proto}, \texttt{src}, \texttt{dst}, \texttt{sport}, \texttt{dport}.
+  \item Regla: predicado, veredicto, extras, posición y cubos normalizados.
+  \item Política: cadenas con nombre, política por defecto y reglas.
+\end{itemize}
+
+Una decisión importante ocurre aquí: cuando una condición menciona \texttt{sport} o \texttt{dport}, el lowering agrega una guarda implícita \texttt{proto in \{tcp, udp\}}. Esto evita que un puerto se interprete fuera del contexto de protocolos L4 donde tiene sentido y simplifica la generación posterior.
+
+\subsection{Normalización}
+
+El módulo \texttt{src/fwl/normalize.py} transforma cada predicado a una forma adecuada para análisis y emisión. El proceso tiene tres pasos:
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{NNF (forma normal negativa)}: los \texttt{not} se empujan hacia las hojas usando De Morgan. La negación de un \texttt{Match} se convierte en el complemento del conjunto de intervalos.
+  \item \textbf{DNF/cubos}: se distribuyen conjunciones sobre disyunciones. El resultado es una lista de cubos, donde cada cubo representa una conjunción de restricciones por campo. Un cubo vacío se descarta; un cubo imposible hace que la regla no tenga cubos útiles.
+  \item \textbf{Fusión}: si varios cubos solo difieren en un campo, se fusionan uniendo ese campo. Esto reduce duplicación antes de emitir reglas.
+\end{enumerate}
+
+La expansión DNF tiene un límite de 256 cubos (\texttt{MAX\_CUBES = 256}). Si se supera, se emite \texttt{E009}. Esta cota evita explosiones combinatorias por expresiones booleanas demasiado grandes y hace explícito el costo de la normalización.
+
+\subsection{Análisis estático con Z3}
+
+El análisis estático vive en \texttt{src/fwl/analysis/checks.py} y \texttt{src/fwl/analysis/z3\_encoding.py}. Cada cubo se codifica como una fórmula Z3 sobre variables de bitvector: protocolo de 8 bits, direcciones de 32 bits y puertos de 16 bits. Un intervalo $(l,h)$ se codifica como \texttt{ULE(l,x) \&\& ULE(x,h)}; un conjunto de intervalos es una disyunción.
+
+Las advertencias implementadas son:
+
+\begin{description}[leftmargin=*]
+  \item[W001 --- regla sombreada:] la regla actual es insatisfacible en presencia de la negación de la cobertura anterior. Es decir, todo paquete que podría coincidir con ella ya fue cubierto por reglas previas.
+  \item[W002 --- solapamiento conflictivo:] existe una intersección no vacía entre una regla anterior y la actual, y sus veredictos entran en conflicto (\texttt{allow} frente a \texttt{deny/reject} o viceversa). El diagnóstico incluye un paquete de ejemplo concreto.
+  \item[W003 --- regla insatisfacible:] el predicado de la regla no admite ningún paquete.
+\end{description}
+
+El paquete de ejemplo de W002 se construye de forma determinista tomando el mínimo valor de cada campo en la intersección de cubos. No se usa un modelo arbitrario del solver para este mensaje, lo que hace que la salida sea estable y fácil de probar.
+
+El análisis considera cobertura previa solo de reglas estáticas, es decir, reglas sin \texttt{state} ni \texttt{rate}. Esta decisión evita afirmar que una regla dinámica cubre completamente a otra cuando su coincidencia depende de estado de conexión o de una ventana temporal.
+
+\subsection{Backend nftables}
+
+El backend (\texttt{src/fwl/backends/nft.py}) recibe una \texttt{Policy} normalizada y emite texto nftables. La salida usa el patrón:
+
+\begin{lstlisting}[language=nft,caption={Forma general de la salida nftables}]
+add table ip fwl
+delete table ip fwl
+table ip fwl {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    ...
+  }
+}
+\end{lstlisting}
+
+Cada cubo se traduce a una regla nftables. El backend selecciona representaciones compactas: rangos o CIDR para direcciones, rangos de puertos, conjuntos \texttt{\{ ... \}} cuando hay varios valores, y complemento \texttt{!=} cuando reduce el tamaño. También reconoce casos comunes como \texttt{tcp dport ...}, \texttt{udp sport ...} o \texttt{meta l4proto \{ tcp, udp \}}.
+
+Los modificadores se emiten como sentencias nftables: \texttt{ct state}, \texttt{limit rate}, \texttt{log}/\texttt{log prefix}, \texttt{counter}. El veredicto final se mapea a \texttt{accept}, \texttt{drop} o \texttt{reject}.
+
+Cuando una regla con \texttt{rate} se expande a varios cubos, el backend conserva la semántica de nftables y emite una regla por cubo; además genera la advertencia \texttt{W004} para indicar que cada regla resultante tendrá su propio límite.
+
+\subsection{CLI, diagnósticos y verificación}
+
+Los diagnósticos se modelan en \texttt{src/fwl/diagnostics.py} como estructuras con código, severidad, mensaje, posición y sugerencia opcional. El renderizado usa Rich y produce el formato:
+
+\begin{lstlisting}[caption={Formato de diagnóstico}]
+archivo.fwl:linea:columna: error E004: port 70000 is out of range
+  |   allow dport 70000;
+  |               ^
+\end{lstlisting}
+
+La CLI soporta \texttt{--strict} en \texttt{analyze} y \texttt{compile} para promover advertencias a errores. Los códigos de salida son: 0 sin errores, 1 con errores y 2 con advertencias bajo \texttt{--strict}.
+
+La opción \texttt{--verify} de \texttt{compile} ejecuta:
+
+\begin{lstlisting}[language=bash,caption={Verificación segura de nftables}]
+unshare -rn nft -c -f archivo.nft
+\end{lstlisting}
+
+Esto valida la sintaxis/configuración en un namespace de red aislado y no aplica reglas al sistema. Si \texttt{nft} o \texttt{unshare} no están disponibles, se reporta \texttt{E100}.
+
+\section{Aporte original implementado}
+
+Este proyecto se presenta como un aporte original del grupo: no parte de una implementación previa de un compilador FWL. El trabajo consistió en diseñar el lenguaje, definir su gramática, implementar el compilador completo y construir pruebas automatizadas.
+
+Los aportes técnicos principales del proyecto son los siguientes.
+
+\subsection{Lenguaje FWL y compilación a nftables}
+
+Se diseñó un DSL orientado a políticas de firewall IPv4 con construcciones de alto nivel: \texttt{define} para alias reutilizables, conjuntos de IP/puertos, rangos, CIDR, condiciones booleanas, modificadores de regla y políticas por cadena. El compilador traduce estas construcciones a nftables, incluyendo la generación de tablas/cadenas y la representación compacta de conjuntos y rangos.
+
+\subsection{Validación semántica con diagnósticos de compilador}
+
+Se implementó una capa semántica que detecta errores antes de generar reglas. Los códigos E001--E010 cubren nombres no definidos, duplicados, incompatibilidades de tipo, rangos inválidos, rate cero, cadenas duplicadas, prefijos de log inválidos, palabras reservadas, expansión DNF excesiva y uso inválido de \texttt{rate}. Los diagnósticos incluyen ubicación precisa y, cuando aplica, sugerencias.
+
+\subsection{Análisis estático con SMT (Z3)}
+
+Se incorporó un análisis de reglas sobre la IR normalizada. Este análisis detecta reglas imposibles (W003), reglas sombreadas por reglas anteriores (W001) y solapamientos conflictivos (W002). En los conflictos, el compilador reporta además un paquete de ejemplo determinista, lo que ayuda a entender por qué dos reglas chocan.
+
+\subsection{Verificación segura de la salida}
+
+La CLI integra una verificación opcional con \texttt{nft -c} dentro de \texttt{unshare -rn}. Esto permite comprobar la salida generada sin modificar el firewall real del sistema. La verificación se ofrece como parte del flujo de compilación (\texttt{--verify}) y falla con un diagnóstico claro cuando las herramientas no están disponibles.
+
+\subsection{Representación por intervalos y normalización}
+
+La decisión de representar direcciones, puertos y protocolos como intervalos enteros permitió reutilizar la misma abstracción en semántica, normalización, análisis y backend. La normalización a cubos hace explícita la semántica booleana de las reglas y habilita tanto la detección de conflictos como la emisión sistemática a nftables.
+
+\section{Pruebas realizadas y resultados}
+
+\subsection{Metodología}
+
+Las pruebas se implementaron con \texttt{pytest}. Se usaron pruebas unitarias por módulo, pruebas de integración de CLI y pruebas con ejemplos completos. Además se añadió una prueba basada en propiedades con Hypothesis para comparar el resultado del análisis/semántica de coincidencia con la evaluación sobre paquetes generados aleatoriamente.
+
+Las áreas cubiertas son:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Gramática y parser} (\texttt{tests/test\_grammar.py}): aceptación de ejemplos válidos, rechazo de sintaxis inválida con E000 y reporte de error al final de entrada para llaves sin cerrar.
+  \item \textbf{Semántica} (\texttt{tests/test\_semantics.py}): E001--E008 y E010, resolución de definiciones y validación de modificadores.
+  \item \textbf{Intervalos y normalización} (\texttt{tests/test\_intervals.py}, \texttt{tests/test\_normalize.py}): operaciones sobre intervalos, NNF/DNF, cubos y caso E009.
+  \item \textbf{Análisis estático} (\texttt{tests/test\_analysis.py}): W001, W002, W003, paquete de ejemplo y propiedad Z3 vs evaluador.
+  \item \textbf{Backend nftables} (\texttt{tests/test\_nft\_backend.py}): emisión de reglas, familias, logs, rate, conjuntos y W004.
+  \item \textbf{CLI} (\texttt{tests/test\_cli.py}): códigos de salida, \texttt{--strict}, \texttt{--family}, \texttt{--table}, \texttt{--verify} y comportamiento de \texttt{analyze}.
+  \item \textbf{Diagnósticos} (\texttt{tests/test\_diagnostics.py}): formato de salida.
+  \item \textbf{Verificación real con nft} (\texttt{tests/test\_nft\_check.py}): compilación de ejemplos y ejecución de \texttt{nft -c} en namespace cuando las herramientas están disponibles.
+\end{itemize}
+
+\subsection{Comandos ejecutados}
+
+\begin{lstlisting}[language=bash,caption={Comandos de verificación}]
+.venv/bin/ruff check .
+.venv/bin/mypy --strict
+.venv/bin/pytest -q
+\end{lstlisting}
+
+\subsection{Resultados}
+
+En el entorno de desarrollo usado para este reporte se obtuvieron los siguientes resultados:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Comando & Resultado \\
+\midrule
+\texttt{ruff check .} & Sin errores (All checks passed) \\
+\texttt{mypy --strict} & Sin errores (28 source files) \\
+\texttt{pytest -q} & 54 passed, 4 skipped \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Las 4 pruebas omitidas corresponden a \texttt{tests/test\_nft\_check.py}. Estas pruebas verifican la salida generada con \texttt{nft -c} dentro de \texttt{unshare -rn}; se omiten automáticamente cuando \texttt{nft} no está instalado en el sistema. En este entorno \texttt{unshare} sí está disponible, pero \texttt{nft} no.
+
+\subsection{Casos representativos}
+
+Un caso útil para demostrar el análisis es \texttt{examples/warnings.fwl}. El comando:
+
+\begin{lstlisting}[language=bash]
+fwl analyze examples/warnings.fwl
+\end{lstlisting}
+
+reporta una regla sombreada (W001), dos solapamientos conflictivos con paquete de ejemplo (W002) y una regla insatisfacible (W003). El compilador sigue generando reglas para los casos no fatales, pero deja visible el diagnóstico.
+
+También se probó la detección de errores semánticos/sintácticos. Por ejemplo:
+
+\begin{lstlisting}[language=bash]
+fwl check examples/invalid/e004_out_of_range.fwl
+\end{lstlisting}
+
+produce un error E004 indicando que el puerto 70000 está fuera de rango, con la línea y columna exactas.
+
+Para la compilación de un ejemplo real:
+
+\begin{lstlisting}[language=bash]
+fwl compile examples/server.fwl -o rules.nft
+\end{lstlisting}
+
+se genera una tabla nftables con política por defecto \texttt{drop} y reglas para loopback, lista negra, SSH restringido, puertos web, DNS desde LAN y salida restringida.
+
+\section{Limitaciones y trabajo futuro}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Solo IPv4}: no se soportan direcciones IPv6 ni reglas mixtas IPv6/IPv4. La familia \texttt{inet} se limita a IPv4 mediante \texttt{meta nfproto ipv4}.
+  \item \textbf{Modelo parcial de estado y rate}: el análisis de cobertura ignora reglas con \texttt{state} o \texttt{rate} para no producir conclusiones falsas. Como consecuencia, no detecta todos los shadowings posibles cuando intervienen estos modificadores.
+  \item \textbf{Expansión DNF acotada}: expresiones booleanas muy grandes pueden superar el límite de 256 cubos y producir E009.
+  \item \textbf{Rate por cubo}: una regla con \texttt{rate} que se expande a varias reglas nftables recibe un límite independiente por regla. Se emite W004, pero no existe aún una forma de expresar un límite compartido.
+  \item \textbf{Verificación dependiente del entorno}: \texttt{--verify} requiere \texttt{nft} y \texttt{unshare}. En sistemas sin estas herramientas la verificación no puede ejecutarse.
+  \item \textbf{Alcance del backend}: solo se genera nftables. No se implementó un backend BPF/eBPF.
+\end{itemize}
+
+Como trabajo futuro, las extensiones naturales son: soporte IPv6, modelado más preciso de \texttt{ct state} y \texttt{limit rate} en el análisis, optimizaciones adicionales de emisión, más hooks/cadenas, y un backend alternativo (por ejemplo eBPF) reutilizando la misma IR.
+
+\section{Contribución de cada integrante}
+
+\begin{center}
+\small
+\begin{longtable}{@{}p{4.5cm}p{9.0cm}@{}}
+\toprule
+Integrante & Aportes principales \\
+\midrule
+Javier Miguel Vargas Mendez & Estructura inicial del proyecto; gramática Lark; parser y transformer; AST/IR base; lowering; normalización a cubos; evaluador; análisis con Z3 (W001--W003); pruebas de parser/análisis; documentación; ajustes finales (orden de declaraciones, \texttt{rate} solo en allow, limpieza). \\
+Samuel Felipe Palacios Olaya & Conjuntos de intervalos y representación intermedia; análisis semántico E001--E008; backend nftables; pipeline y pruebas del backend; interfaz de línea de comandos. \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section{Referencias}
+
+\begin{itemize}[leftmargin=*]
+  \item Proyecto FWL (repositorio): \url{https://github.com/Javierm748/fwl}
+  \item nftables wiki (documentación del sistema objetivo): \url{https://wiki.nftables.org/wiki-nftables/index.php/Main_Page}
+  \item Lark parsing toolkit (documentación): \url{https://lark-parser.readthedocs.io/en/stable/}
+  \item Z3 Python API (documentación): \url{https://z3prover.github.io/api/html/namespacez3py.html}
+  \item Typer (CLI): \url{https://typer.tiangolo.com/}
+  \item Rich (salida en terminal): \url{https://rich.readthedocs.io/}
+  \item pytest (pruebas): \url{https://docs.pytest.org/}
+  \item Hypothesis (pruebas basadas en propiedades): \url{https://hypothesis.readthedocs.io/}
+  \item mypy (verificación de tipos): \url{https://mypy.readthedocs.io/}
+  \item Ruff (linter): \url{https://docs.astral.sh/ruff/}
+\end{itemize}
+
+\end{document}
